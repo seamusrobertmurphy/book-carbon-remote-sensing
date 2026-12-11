@@ -23,22 +23,22 @@ Every chapter folder has the same layout, shown here for `02-field-measurement`.
 
 1. `02-field-measurement.docx` is the latest Word render of the chapter, for reading and comment.
 2. `markdowns/02-field-measurement.qmd` is the chapter file. It joins the section files beside it, here `plot-design.qmd` and `airborne-laser.qmd`.
-3. `markdowns/reference/`, where a chapter has one, holds planning notes and earlier drafts. The book does not include them.
-4. `data/` holds the inputs the chapter's code reads, with the R scripts that built them.
+3. `data/` holds the inputs the chapter's code reads, with the R scripts that built them.
+4. `archive/`, where a chapter has one, holds superseded drafts and planning notes. The book does not include them.
 
 ## Editing Chapters
 
 Co-authors edit a chapter's Word file with Track Changes on, and return a copy named with their initials and the date, such as `03-biomass-AB-2026-12-15.docx`. Each render replaces the Word files, so edits are carried into the markdowns before the book is rendered again. Numbers, tables and figures come from code, so a change to one goes in a comment.
 
-## Drafts
+## Other Folders
 
-`drafts/` holds working papers that sit outside the book. It renders on its own with `quarto render` inside it.
+1. `references/` holds the reference list page, `references.qmd`, the citation library, `references.bib`, and the citation style, `apa.csl`.
+2. `style/` holds the Word template, `reference.docx`, and the website style, `styles.scss`, that every render uses.
+3. `planning/` holds working papers outside the book. These are the eight-chapter outline, `outline.md`, a summary of the case study data, `case-studies.qmd`, and the book's argument, `book-spine.md`. Its `archive/` holds the nineteen-chapter contents of September 2026 and earlier front matter.
 
-1. `outline.md` is the eight-chapter outline, with each chapter's question, site and sections.
-2. `case-studies.qmd` summarises the Soaproot Saddle and Rondonia data.
-3. `book-spine.md` sets out the argument every chapter carries.
-4. `table-of-contents-accepted.qmd` is the nineteen-chapter contents of September 2026.
-5. `preamble.qmd` and `preface-earlier.qmd` are earlier front matter.
+## Top Folder
+
+`index.qmd` is the Preface. `_quarto.yml` lists the chapters and sets how the book renders. `render.sh` and `_quarto-chapters.yml` produce the Word file for each chapter, as described under Building.
 
 ## Data Sources
 
@@ -48,7 +48,7 @@ Two further sites are planned as case studies. Soaproot Saddle is a site of the 
 
 ## Building
 
-Run `./render.sh` from this folder. It renders the book as a website in `_book/`, copies the full book's Word file here, then rebuilds each chapter's Word file. It needs R, Quarto and the R packages the chapters load. Downloading NEON data needs a free NEON token, kept in `~/.Renviron` as `NEON_TOKEN` and never in this repository.
+The book is a Quarto book. `quarto render` alone builds it as a website in `_book/`, with the whole book as one Word file. Quarto writes no Word file per chapter, so run `./render.sh` from this folder instead. It renders the book, copies the full book's Word file here, then renders each chapter alone and puts its Word file in its folder. It needs R, Quarto and the R packages the chapters load. Downloading NEON data needs a free NEON token, kept in `~/.Renviron` as `NEON_TOKEN` and never in this repository.
 
 ## Earlier Work
 

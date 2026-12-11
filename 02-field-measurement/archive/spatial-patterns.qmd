@@ -25,7 +25,7 @@ The running example here is a real regeneration survey: conifer seedlings mapped
 ```{r}
 library(spatstat)
 
-seed <- read.csv("../../data/darkwoods_seedlings.csv")
+seed <- read.csv("../data/darkwoods_seedlings.csv")
 p3   <- subset(seed, plot == 3)
 win  <- owin(range(p3$x), range(p3$y))
 pp   <- ppp(p3$x, p3$y, window = win)

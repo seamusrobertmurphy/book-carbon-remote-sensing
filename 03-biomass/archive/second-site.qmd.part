@@ -9,7 +9,7 @@ the year it was flown. Plots were kept only where the field measurement and the
 flight fall within two years of each other.
 
 ```{r qc-load}
-qc <- read.csv("../../data/qc_lidar_plots.csv")
+qc <- read.csv("../data/qc_lidar_plots.csv")
 
 qc_n <- nrow(qc)
 qc_sheets <- length(unique(qc$feuillet))
