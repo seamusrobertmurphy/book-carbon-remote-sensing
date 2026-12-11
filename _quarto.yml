@@ -4,8 +4,8 @@ project:
     - index.qmd
     - 01-area/markdowns/01-area.qmd
     - 02-field-measurement/markdowns/02-field-measurement.qmd
-    - 03-biomass/markdowns/03-biomass.qmd
-    - 04-classification/markdowns/04-classification.qmd
+    - 03-classification/markdowns/03-classification.qmd
+    - 04-biomass/markdowns/04-biomass.qmd
     - 05-emissions/markdowns/05-emissions.qmd
     - 06-additionality/markdowns/06-additionality.qmd
     - 07-risk/markdowns/07-risk.qmd
@@ -23,8 +23,8 @@ book:
     - index.qmd
     - 01-area/markdowns/01-area.qmd
     - 02-field-measurement/markdowns/02-field-measurement.qmd
-    - 03-biomass/markdowns/03-biomass.qmd
-    - 04-classification/markdowns/04-classification.qmd
+    - 03-classification/markdowns/03-classification.qmd
+    - 04-biomass/markdowns/04-biomass.qmd
     - 05-emissions/markdowns/05-emissions.qmd
     - 06-additionality/markdowns/06-additionality.qmd
     - 07-risk/markdowns/07-risk.qmd

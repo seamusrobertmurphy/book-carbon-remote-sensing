@@ -1,57 +1,57 @@
 ---
 title: "Remote Sensing for Forest Carbon Accounting"
-subtitle: "Chapter outline for discussion, 10 December 2026"
+subtitle: "Working chapter outline, 11 December 2026"
 ---
 
-Each chapter answers one question an auditor asks, on a named public site, and measures one source of uncertainty. Section names are proposals. Word counts are for the earlier drafts each chapter draws on, including code.
+Each chapter answers one question an auditor asks. Two case studies run through every chapter side by side. The first is the Creek Fire of September 2020 at Soaproot Saddle, California. The second is Rondonia, Brazil. Word counts are for the earlier drafts each chapter draws on, including code.
 
 ## 1. Area
 
 Where is the project, and how far off can a coordinate be?
 
-Site. The ForestGEO plot in Virginia, with every stem mapped.
+Covers. Project boundaries and the error in a GPS position.
 
-Sections. Coordinate Reference Systems, Area Measurement, Projection Distortion, Transformation Provenance, GNSS Accuracy Assessment.
+Cases. Both still to be built. The draft runs on the ForestGEO plot in Virginia.
 
 Exists. A full draft, 4,653 words.
 
 ## 2. Field Measurement
 
-Are the plots where the map says, and how accurate is tree height?
+Are the plots where the map says, and how do plot designs fare in a field audit?
 
-Site. Soaproot Saddle, a NEON forest site in California, with species on permanent plots under lidar.
+Covers. Plot sampling designs, fixed against variable radius, and their risks in field audits by the years since the last measurement. Variable radius plots tend to fail more often where the last measurement is over four years old, because leaning or fallen trees move in or out of the plot. Failed plots extend the audit until the t-test or sequential sampling the programme requires is met. Field audits, and airborne lidar.
 
-Sections. Sampling Design, Plot Relocation, Plots and Pixels, Ground Classification, Canopy Height Models, Tree Detection.
+Cases. Soaproot Saddle, where every stem is mapped, so both plot designs can be laid over the same trees. Rondonia, from the Jamari inventory plots, still to be obtained.
 
 Exists. Drafts on plot design and airborne lidar, 9,040 words, and the lidar ebook.
 
-## 3. Biomass
-
-How much of the carbon stock is the allometric model rather than the trees?
-
-Sites. Soaproot Saddle for species equations. Barro Colorado, Panama, for generic tropical equations, under review.
-
-Sections. Equation Selection, Generic Equations, Wood Density, Lidar Biomass Models, Spatial Cross-Validation, Area of Applicability.
-
-Exists. Drafts on allometry and lidar calibration, 3,573 words, and the uncertainty ebook's allometry chapter.
-
-## 4. Classification
+## 3. Classification
 
 Did the model classify the right area?
 
-Site. Rondonia, Brazil, with a Sentinel-2 land cover map and 2,032 validation points.
+Covers. Forest types mapped from Sentinel-2, accuracy assessment, and the delineation of organic soils, peatlands and wetlands.
 
-Sections. Spectral Indices, Class Separability, Classifier Training, Rare Class Sampling, Accuracy Assessment, Area-Adjusted Estimation.
+Cases. Rondonia, with a land cover map, 2,032 validation points and Wetland and Seasonally flooded classes. Soaproot Saddle still to be built.
 
 Exists. Drafts on reflectance and activity data, 8,798 words, and the uncertainty ebook's activity data chapter.
+
+## 4. Biomass
+
+How much of the carbon stock is the allometric model rather than the trees?
+
+Covers. Allometry, its validation, and generic against species-specific equations. The chapter ends on a wall-to-wall biomass map and its RMSE, which carry into the emissions chapter.
+
+Cases. Soaproot Saddle for species equations under lidar. Rondonia for generic tropical equations on the Jamari plots.
+
+Exists. Drafts on allometry and lidar calibration, 3,573 words, and the uncertainty ebook's allometry chapter.
 
 ## 5. Emissions
 
 What were the baseline emissions, and what are the reporting emissions?
 
-Sites. Rondonia for deforestation. Soaproot Saddle for fire.
+Covers. Image time series, baseline and emissions modelling and auditing, and demonstrations with the Forest Vegetation Simulator. Emission factors, including below-ground biomass and organic soils, wetland emission factors, the IPCC flux-based method for rewetting, and the IPCC stock change method with its 20-year regrowth and inventory period. Sources the IPCC treats as high risk for their uncertainty, being organic soil carbon, the Brazilian soil bias, forest fire combustion, slash and burn conversion, certain non-CO2 gases, post-fire regrowth, snag decay and the mortality curves of different species.
 
-Sections. Annual Composites, Historical Classification, Baseline Period, Reporting Period, Tier 1 Emissions, Ratchet Mechanism.
+Cases. The Creek Fire for combustion, snags, mortality and regrowth. Rondonia for slash and burn, soils and wetlands.
 
 Exists. Drafts on time series, emission factors and baselines, 8,932 words. The time series draft uses simulated data and needs a real image series.
 
@@ -59,9 +59,9 @@ Exists. Drafts on time series, emission factors and baselines, 8,932 words. The 
 
 Would the carbon have been kept without the project?
 
-Site. To be chosen.
+Covers. Net present value, pricing and feasibility, with a comparative property analysis.
 
-Sections. Net Present Value, Carbon Prices, Timber Prices, Site Management Costs, Project Viability.
+Cases. Still to be chosen.
 
 Exists. Nothing yet.
 
@@ -69,18 +69,18 @@ Exists. Nothing yet.
 
 Where is the emissions figure most likely to be wrong, or lost?
 
-Sites. Soaproot Saddle for the 2020 Creek Fire. Rondonia for deforestation risk.
+Covers. Disturbance, risk indexes, reversals and buffer pool designs.
 
-Sections. Risk Assessment, Disturbance Detection, Agent Attribution, Reversals, Buffer Pool Pricing, Deforestation Risk Mapping.
+Cases. The Creek Fire as a reversal. Rondonia for deforestation risk.
 
 Exists. A draft on disturbance and risk, 3,036 words.
 
 ## 8. Uncertainty
 
-What is the total uncertainty, and what does it cost the project?
+Which case carries more uncertainty, and where?
 
-Sites. All of the above.
+Covers. The uncertainty metrics of chapters 1 to 7 compared between the Creek Fire and Rondonia projects.
 
-Sections. Monte Carlo Propagation, Registry Deductions, Natural Variability, Quality Control.
+Cases. Both.
 
 Exists. A full draft, 4,808 words, and the uncertainty ebook.
