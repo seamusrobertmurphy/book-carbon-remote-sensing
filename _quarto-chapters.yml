@@ -1,0 +1,4 @@
+# Profile used by render.sh to write one Word file per chapter.
+project:
+  type: default
+  output-dir: _chapters

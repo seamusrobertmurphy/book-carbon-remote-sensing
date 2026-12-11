@@ -1,0 +1,9 @@
+---
+title: "Emissions"
+---
+
+{{< include time-series.qmd >}}
+
+{{< include emission-factors.qmd >}}
+
+{{< include baseline-modelling.qmd >}}

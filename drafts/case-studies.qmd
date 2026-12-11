@@ -1,0 +1,233 @@
+---
+title: "Case Study Data"
+subtitle: "Soaproot Saddle, California, and Rondonia, Brazil"
+date: last-modified
+---
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+library(httr)
+library(jsonlite)
+library(dplyr)
+library(readr)
+library(ggplot2)
+library(terra)
+library(knitr)
+
+neon <- function(path) {
+  r <- GET(paste0("https://data.neonscience.org/api/v0/", path),
+           add_headers(`X-API-Token` = Sys.getenv("NEON_TOKEN")))
+  stop_for_status(r)
+  fromJSON(content(r, "text", encoding = "UTF-8"))$data
+}
+dir.create("../02-field-measurement/data/cache", showWarnings = FALSE, recursive = TRUE)
+```
+
+# Soaproot Saddle
+
+## Tree Records
+
+```{r}
+#| label: neon-download
+# NEON Vegetation structure (DP1.10098.001), RELEASE-2026, CC BY 4.0
+# https://data.neonscience.org/data-products/DP1.10098.001
+# Needs a NEON token in ~/.Renviron as NEON_TOKEN
+vst_file <- "../02-field-measurement/data/neon_soap_vst_2019.rds"
+if (!file.exists(vst_file)) {
+  months <- c("2019-06", "2019-07", "2019-09", "2019-10")
+  tables <- c("vst_mappingandtagging", "vst_apparentindividual", "vst_perplotperyear")
+  vst <- lapply(setNames(tables, tables), function(tb) {
+    bind_rows(lapply(months, function(m) {
+      f <- neon(paste0("data/DP1.10098.001/SOAP/", m, "?package=basic"))$files
+      u <- f$url[grepl(tb, f$name) & grepl("\\.csv$", f$name)]
+      bind_rows(lapply(u, read_csv, col_types = cols(.default = "c"), progress = FALSE))
+    }))
+  })
+  saveRDS(vst, vst_file)
+}
+vst <- readRDS(vst_file)
+
+mapping <- vst$vst_mappingandtagging |>
+  arrange(date) |>
+  group_by(individualID) |>
+  slice_tail(n = 1) |>
+  ungroup() |>
+  select(individualID, pointID, stemDistance, stemAzimuth, taxonID, scientificName)
+
+trees <- vst$vst_apparentindividual |>
+  select(plotID, individualID, date, growthForm, plantStatus, stemDiameter, height) |>
+  inner_join(mapping, by = "individualID") |>
+  mutate(across(c(stemDiameter, height, stemDistance, stemAzimuth), as.numeric),
+         species = sub("^(\\S+ \\S+).*", "\\1", scientificName))
+
+trees |>
+  select(plotID, species, growthForm, stemDiameter, height, stemDistance, stemAzimuth) |>
+  head(10) |>
+  kable(caption = "Soaproot Saddle tree records, first ten rows, 2019")
+```
+
+The 2019 survey holds `r nrow(trees)` measurement records on `r n_distinct(trees$individualID)` plants in `r n_distinct(trees$plotID)` plots. Diameter is in centimetres, height in metres, and distance and azimuth locate each stem from a plot marker in metres and degrees.
+
+## Species
+
+```{r}
+#| label: neon-species
+trees |>
+  filter(!is.na(stemDiameter)) |>
+  group_by(species) |>
+  summarise(stems = n(),
+            diameter_cm = round(mean(stemDiameter), 1),
+            height_m = round(mean(height, na.rm = TRUE), 1),
+            mapped = sum(!is.na(stemDistance))) |>
+  arrange(desc(stems)) |>
+  kable(caption = "Stems with a measured diameter by species, 2019")
+```
+
+## Plot Map
+
+```{r}
+#| label: neon-plots
+#| fig-width: 7
+#| fig-height: 6
+plots <- vst$vst_perplotperyear |>
+  distinct(plotID, .keep_all = TRUE) |>
+  mutate(across(c(easting, northing), as.numeric))
+
+# NEON Ecosystem structure, canopy height model (DP3.30015.001), RELEASE-2026, CC BY 4.0
+# https://data.neonscience.org/data-products/DP3.30015.001
+chm_files <- neon("data/DP3.30015.001/SOAP/2019-06")$files |>
+  filter(grepl("_CHM\\.tif$", name)) |>
+  mutate(e = as.numeric(sub(".*_(\\d{6})_(\\d{7})_CHM\\.tif$", "\\1", name)),
+         n = as.numeric(sub(".*_(\\d{6})_(\\d{7})_CHM\\.tif$", "\\2", name)))
+
+ggplot() +
+  geom_tile(data = chm_files, aes(e + 500, n + 500), width = 1000, height = 1000,
+            fill = "grey90", colour = "white") +
+  geom_point(data = plots, aes(easting, northing, colour = plotType), size = 2) +
+  coord_equal() +
+  labs(x = "Easting (m)", y = "Northing (m)", colour = "Plot type") +
+  theme_minimal()
+```
+
+Grey squares are the one kilometre lidar tiles flown in June 2019, in UTM zone 11 north. All `r nrow(plots)` plots fall inside them.
+
+## Stem Map
+
+```{r}
+#| label: neon-stems
+#| fig-width: 7
+#| fig-height: 6
+focus <- trees |>
+  filter(!is.na(stemDistance), !is.na(stemDiameter)) |>
+  count(plotID, sort = TRUE) |>
+  slice(1) |>
+  pull(plotID)
+
+markers <- trees |>
+  filter(plotID == focus, !is.na(stemDistance)) |>
+  distinct(pointID) |>
+  rowwise() |>
+  mutate(loc = list(neon(paste0("locations/", focus, ".basePlot.vst.", pointID))),
+         pE = loc$locationUtmEasting, pN = loc$locationUtmNorthing) |>
+  ungroup() |>
+  select(pointID, pE, pN)
+
+stems <- trees |>
+  filter(plotID == focus, !is.na(stemDistance), !is.na(stemDiameter)) |>
+  distinct(individualID, .keep_all = TRUE) |>
+  left_join(markers, by = "pointID") |>
+  mutate(x = pE + stemDistance * sin(stemAzimuth * pi / 180),
+         y = pN + stemDistance * cos(stemAzimuth * pi / 180))
+
+tile <- chm_files |>
+  filter(e == floor(mean(stems$x) / 1000) * 1000, n == floor(mean(stems$y) / 1000) * 1000)
+chm_path <- file.path("../02-field-measurement/data/cache", tile$name)
+if (!file.exists(chm_path)) download.file(tile$url, chm_path, mode = "wb", quiet = TRUE)
+chm <- crop(rast(chm_path), ext(range(stems$x) + c(-15, 15), range(stems$y) + c(-15, 15)))
+
+ggplot() +
+  geom_raster(data = as.data.frame(chm, xy = TRUE), aes(x, y, fill = .data[[names(chm)]])) +
+  scale_fill_gradient(low = "grey95", high = "darkgreen", name = "Canopy height (m)") +
+  geom_point(data = stems, aes(x, y, size = stemDiameter, colour = species), alpha = 0.8) +
+  scale_size(range = c(1, 6), name = "Diameter (cm)") +
+  coord_equal() +
+  labs(x = "Easting (m)", y = "Northing (m)", colour = "Species") +
+  theme_minimal()
+```
+
+Plot `r focus` holds `r nrow(stems)` mapped stems, drawn over the June 2019 canopy height model at 1 m.
+
+# Rondonia
+
+## Validation Points
+
+```{r}
+#| label: ro-points
+# Rondonia 2022 land cover and validation sample, from sitsdata 1.3
+# https://github.com/e-sensing/sitsdata
+legend <- read_csv("../04-classification/data/rondonia_legend.csv", show_col_types = FALSE)
+points <- read_csv("../04-classification/data/rondonia_validation.csv", show_col_types = FALSE)
+
+head(points, 10) |>
+  kable(caption = "Rondonia validation points, first ten rows")
+
+points |>
+  count(cover, sort = TRUE) |>
+  left_join(select(legend, cover, forest), by = "cover") |>
+  kable(caption = "Validation points by land cover class")
+```
+
+## Land Cover Map
+
+```{r}
+#| label: ro-map
+#| fig-width: 7
+#| fig-height: 6
+#| warning: false
+# Rondonia 2022 land cover map, from sitsdata 1.3
+# https://github.com/e-sensing/sitsdata
+lc <- rast("../04-classification/data/rondonia_class_2022.tif")
+pts <- project(vect(points, geom = c("longitude", "latitude"), crs = "EPSG:4326"), crs(lc))
+plot(lc, type = "classes", levels = legend$cover, col = legend$colour,
+     maxcell = 1e6, plg = list(cex = 0.7), mar = c(2, 2, 1, 9))
+points(pts, cex = 0.15, col = "black")
+```
+
+The map has cells of about 20 m, with the `r nrow(points)` validation points in black.
+
+## Sentinel-2 Bands
+
+```{r}
+#| label: ro-bands
+# Sentinel-2 Level-2A surface reflectance, tile 20LMR, from sitsdata 1.3
+# https://github.com/e-sensing/sitsdata
+bands <- read_csv("../04-classification/data/sentinel2_bands.csv", show_col_types = FALSE)
+clear <- rast("../04-classification/data/rondonia_s2_2022-07-16.tif") / 10000
+smoke <- rast("../04-classification/data/rondonia_s2_2022-09-02.tif") / 10000
+bands |>
+  mutate(clear_16_july = round(global(clear, "mean", na.rm = TRUE)$mean, 4),
+         smoke_2_september = round(global(smoke, "mean", na.rm = TRUE)$mean, 4)) |>
+  kable(caption = "Sentinel-2 bands and scene mean surface reflectance, 2022")
+```
+
+# Comparison
+
+```{r}
+#| label: compare
+tibble(
+  item = c("Location", "Trees measured", "Species", "Stem positions", "Ground plots",
+           "Lidar", "Optical imagery", "Disturbance", "Licence"),
+  `Soaproot Saddle` = c("Sierra Nevada, California", "Yes, diameter and height",
+                        paste(n_distinct(trees$species), "taxa in 2019"),
+                        "Yes, from GPS plot markers", paste(nrow(plots), "permanent plots"),
+                        "2019, 2021, 2023", "Not loaded", "Creek Fire, September 2020",
+                        "CC BY 4.0"),
+  Rondonia = c("Amazon frontier, Brazil", "No", "No", "No",
+               paste(nrow(points), "validation points"), "No",
+               "Sentinel-2, two dates in 2022", "Clear cut, burning, smoke",
+               "Per sitsdata")
+) |>
+  kable(caption = "What each case study holds")
+```
