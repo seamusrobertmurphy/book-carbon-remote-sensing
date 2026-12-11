@@ -34,7 +34,7 @@ Co-authors edit a chapter's Word file with Track Changes on, and return a copy n
 
 1. `references/` holds the reference list page, `references.qmd`, the citation library, `references.bib`, and the citation style, `apa.csl`.
 2. `style/` holds the Word template, `reference.docx`, and the website style, `styles.scss`, that every render uses.
-3. `planning/` holds working papers outside the book. These are the eight-chapter outline, `outline.md`, a summary of the case study data, `case-studies.qmd`, and the book's argument, `book-spine.md`. Its `archive/` holds the nineteen-chapter contents of September 2026 and earlier front matter.
+3. `planning/` holds working papers outside the book. These are the eight-chapter outline, `outline.md`, and a summary of the case study data, `case-studies.qmd`. Its `archive/` holds the nineteen-chapter contents of September 2026 and an earlier preface.
 
 ## Top Folder
 

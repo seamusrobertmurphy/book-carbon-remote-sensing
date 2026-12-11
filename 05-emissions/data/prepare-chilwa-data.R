@@ -2,7 +2,7 @@
 # Run this only when the source data changes; the book reads the committed files
 # and needs no network to build.
 #
-# The area of interest is the one used throughout the author's map-templates
+# The area of interest is the one used throughout the map-templates
 # ebook (https://seamusrobertmurphy.quarto.pub/map-templates/): Lake Chilwa in
 # southern Malawi, a shallow endorheic lake whose area swings by a factor of
 # several between wet and dry years, and which dried out entirely in 1968, 1995

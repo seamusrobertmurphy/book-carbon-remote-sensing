@@ -66,7 +66,7 @@ cz_tif <- fetch(paste0("https://zenodo.org/records/7303808/files/",
                        "IPCC_Climate_Zones_ts_3.25.tif?download=1"),
                 file.path(cache, "IPCC_Climate_Zones_ts_3.25.tif"))
 
-# Class order and colours are read off the author's own script, which builds the
+# Class order and colours are read off the original script, which builds the
 # twelve layers in this order and plots them with these hex values. The .clr
 # file in the same archive carries the identical colours as RGB triples.
 cz_levels <- data.frame(
