@@ -1,0 +1,8 @@
+"value","name","col"
+0,"Background","#000000"
+1,"Unburned to Low","#006400"
+2,"Low","#7fffd4"
+3,"Moderate","#ffff00"
+4,"High","#ff0000"
+5,"Increased Greenness","#7fff00"
+6,"Non-Mapping Area","#ffffff"

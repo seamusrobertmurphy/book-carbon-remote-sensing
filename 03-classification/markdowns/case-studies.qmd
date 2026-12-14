@@ -1,0 +1,263 @@
+## Case Studies
+
+Two case studies run through this book. The first is Rondonia, Brazil, in 2022, where tropical forest is cleared and the clearings are burned in the dry season. The second is the Creek Fire, which burned through Soaproot Saddle in the Sierra Nevada, California, in September 2020. Each case below names the challenge its site sets for classification, builds the imagery in code, and checks the result against an independent reference.
+
+Two tools do the work. Google Earth Engine, reached from R through `rgee`, classifies Rondonia, because its reference points are spread across the whole state. The `sits` package builds the Creek Fire composites from the Microsoft Planetary Computer, and Earth Engine supplies the burn severity map that checks them. `sits` does not read from Earth Engine, so each tool is used where it fits. Every chunk that downloads data runs only when its output file is missing.
+
+```{r case-setup}
+library(terra)
+library(sf)
+
+leg <- read.csv("../data/rondonia_legend.csv")
+
+# Rondonia labelled points, 2,032 locations, from sitsdata 1.3
+# https://github.com/e-sensing/sitsdata
+val <- read.csv("../data/rondonia_validation.csv")
+val$class <- leg$id[match(val$cover, leg$cover)]
+
+# The same 24 km window as the reflectance section, from sitsdata 1.3
+# https://github.com/e-sensing/sitsdata
+win_ro <- rast("../data/rondonia_s2_2022-07-16.tif")
+```
+
+### Rondonia
+
+Rondonia sets three challenges. Cloud covers much of the wet season, so clear views of the ground are scarce in the first months of the year. Smoke from clearing fires fills the late dry season, which the reflectance section measures band by band. Regrowth, wetland and seasonally flooded land are rare classes and sit spectrally close to forest or to each other.
+
+The classification below follows the practice those challenges call for. Each Sentinel-2 image is masked for cloud and shadow with Cloud Score+, a per-pixel clear-sky score. The clear pixels are reduced to a median for each of three seasons in 2022, so no single date decides a class. The harmonised Sentinel-2 collection is used, which already removes the processing offset introduced on 25 January 2022. A random forest is trained on 70% of the labelled points and tested on the other 30%.
+
+```{r rondonia-gee}
+pts_file <- "../data/rondonia_gee_points.csv"
+map_file <- "../data/rondonia_gee_2022.tif"
+
+if (!file.exists(pts_file) || !file.exists(map_file)) {
+  library(rgee)
+  options(timeout = 1800)  # Earth Engine can take minutes to compute a download
+  ee_Initialize(quiet = TRUE)
+
+  # Rondonia state boundary, FAO GAUL 2015, level 1
+  # https://developers.google.com/earth-engine/datasets/catalog/FAO_GAUL_2015_level1
+  state <- ee$FeatureCollection("FAO/GAUL/2015/level1")$
+    filter(ee$Filter$eq("ADM1_NAME", "Rondonia"))$geometry()
+
+  pts <- sf_as_ee(st_as_sf(val[, c("id", "class", "longitude", "latitude")],
+                           coords = c("longitude", "latitude"), crs = 4326))
+  pts <- pts$randomColumn("rand", 42L)
+
+  # Cloud Score+ for Sentinel-2
+  # https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_CLOUD_SCORE_PLUS_V1_S2_HARMONIZED
+  csp <- ee$ImageCollection("GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED")
+
+  # Sentinel-2 Level-2A surface reflectance, harmonised across processing baselines
+  # https://developers.google.com/earth-engine/datasets/catalog/COPERNICUS_S2_SR_HARMONIZED
+  s2 <- ee$ImageCollection("COPERNICUS/S2_SR_HARMONIZED")$
+    filterBounds(state)$linkCollection(csp, list("cs_cdf"))
+
+  bands <- c("B2", "B3", "B4", "B8", "B11", "B12")
+  season <- function(start, end, tag) {
+    clear <- s2$filterDate(start, end)$
+      map(function(img) img$updateMask(img$select("cs_cdf")$gte(0.6)))$
+      select(bands)
+    m <- clear$median()$divide(10000)
+    m <- m$addBands(m$normalizedDifference(c("B8", "B4"))$rename("NDVI"))$
+      addBands(m$normalizedDifference(c("B8", "B12"))$rename("NBR"))
+    m <- m$rename(paste0(c(bands, "NDVI", "NBR"), "_", tag))
+    m$addBands(clear$select("B2")$count()$rename(paste0("looks_", tag)))
+  }
+  tags <- c("wet", "dry", "burn")
+  stack <- season("2022-01-01", "2022-05-01", "wet")$
+    addBands(season("2022-05-01", "2022-08-01", "dry"))$
+    addBands(season("2022-08-01", "2022-11-01", "burn"))
+  features <- as.vector(outer(c(bands, "NDVI", "NBR"), tags, paste, sep = "_"))
+
+  samp <- stack$sampleRegions(collection = pts, properties = list("id", "class", "rand"),
+                              scale = 20, tileScale = 4L, geometries = FALSE)
+  rf <- ee$Classifier$smileRandomForest(300L, seed = 1L)$
+    train(samp$filter(ee$Filter$lt("rand", 0.7)), "class", features)
+
+  cols <- c("id", "class", "rand", "classification", paste0("looks_", tags))
+  out <- samp$classify(rf)$reduceColumns(ee$Reducer$toList(length(cols)), cols)
+  out <- do.call(rbind, lapply(out$get("list")$getInfo(), unlist))
+  write.csv(setNames(as.data.frame(out), cols), pts_file, row.names = FALSE)
+
+  e <- as.vector(ext(win_ro))
+  region <- ee$Geometry$Rectangle(c(e[1], e[3], e[2], e[4]), "EPSG:32720", FALSE)
+  url <- stack$select(features)$classify(rf)$toByte()$getDownloadURL(list(
+    region = region, crs = "EPSG:32720",
+    crs_transform = c(20, 0, e[1], 0, -20, e[4]), format = "GEO_TIFF"))
+  download.file(url, map_file, mode = "wb", quiet = TRUE)
+}
+
+gp <- read.csv(pts_file)
+test <- gp[gp$rand >= 0.7, ]
+looks <- sapply(gp[, c("looks_wet", "looks_dry", "looks_burn")], median)
+```
+
+The cloud challenge shows in the count of clear looks. Across the `r format(nrow(gp), big.mark = ",")` points, the median number of clear Sentinel-2 views was `r looks[["looks_wet"]]` from January to April, `r looks[["looks_dry"]]` from May to July and `r looks[["looks_burn"]]` from August to October.
+
+```{r rondonia-accuracy}
+# The published 2022 map from sitsdata 1.3, read at the same test points
+# https://github.com/e-sensing/sitsdata
+pub <- rast("../data/rondonia_class_2022.tif")
+test <- merge(test, val[, c("id", "longitude", "latitude")])
+xy <- project(vect(test, geom = c("longitude", "latitude"), crs = "EPSG:4326"), crs(pub))
+test$published <- extract(pub, xy)[, 2]
+
+per_class <- function(map, ref) {
+  cm <- table(factor(map, leg$id), factor(ref, leg$id))
+  cbind(UA = diag(cm) / rowSums(cm), PA = diag(cm) / colSums(cm))
+}
+gee <- per_class(test$classification, test$class)
+pbl <- per_class(test$published, test$class)
+
+acc <- data.frame(Class = leg$cover, n = as.vector(table(factor(test$class, leg$id))),
+                  round(gee, 3), round(pbl, 3), check.names = FALSE)
+names(acc)[3:6] <- c("UA, Earth Engine", "PA, Earth Engine", "UA, published", "PA, published")
+
+oa_gee <- round(100 * mean(test$classification == test$class), 1)
+oa_pub <- round(100 * mean(test$published == test$class, na.rm = TRUE), 1)
+
+knitr::kable(acc, caption = "Rondonia per-class accuracy at the test points. UA, user's accuracy; PA, producer's accuracy.")
+```
+
+On the `r nrow(test)` test points, the Earth Engine map agreed with the reference label at `r oa_gee`% of points. The published map from `sitsdata`, read at the same points, agreed at `r oa_pub`%. The overall figures hide the weak classes. Mountainside forest reached a producer's accuracy of only `r round(gee["3", "PA"], 3)` in the Earth Engine map and `r round(pbl["3", "PA"], 3)` in the published map. The published map found only `r round(pbl["2", "PA"], 3)` of the burned clear cuts, against `r round(gee["2", "PA"], 3)` for Earth Engine.
+
+These points cannot correct the mapped area. They were chosen per class, with `r sum(val$cover == "Wetland")` wetland points and `r sum(val$cover == "Forest")` forest points, so they are not a probability sample of the state. Per-class accuracy from such a sample describes the points, not the map. An area estimate needs a fresh sample drawn at random within the map's own classes, which the uncertainty chapter sets out.
+
+```{r rondonia-maps, fig.width = 9, fig.height = 4.5}
+#| fig-cap: "Rondonia 2022 land cover, 24 km window. Left, Earth Engine random forest; right, published sitsdata map."
+mine <- rast(map_file)
+theirs <- project(pub, mine, method = "near")
+agree_win <- round(100 * mean(values(mine) == values(theirs), na.rm = TRUE), 1)
+for (r in c("mine", "theirs")) {
+  x <- get(r)
+  levels(x) <- data.frame(value = leg$id, cover = leg$cover)
+  coltab(x) <- data.frame(value = leg$id, col = leg$colour)
+  assign(r, x)
+}
+par(mfrow = c(1, 2))
+plot(mine, main = "Earth Engine, 2022", axes = FALSE, legend = FALSE)
+plot(theirs, main = "Published, 2022", axes = FALSE, plg = list(cex = 0.7))
+```
+
+Within the window, the two maps assigned the same class to `r agree_win`% of cells.
+
+### Creek Fire
+
+The Creek Fire sets three different challenges. Steep slopes cast shadows that lower reflectance on the side facing away from the sun. Smoke from the fire itself covered the scenes taken while it burned, so the post-fire view has to wait. Low severity fire burns the understorey and leaves the canopy standing, so it changes little of what a satellite sees from above.
+
+The practice below meets those challenges. One composite is built for July and August 2020, before the fire started on 4 September, and one for July and August 2021, a year after. Waiting a year lets the smoke clear and lets trees that died slowly show their loss. The normalised burn ratio is computed for each, and the difference between them, the dNBR, measures change. The window is 24 km square, centred on the Soaproot Saddle site.
+
+```{r creek-window}
+# Soaproot Saddle site coordinates, NEON site API
+# https://data.neonscience.org/api/v0/sites/SOAP
+soap <- st_transform(st_sfc(st_point(c(-119.26219, 37.03337)), crs = 4326), 32611)
+cx <- round(st_coordinates(soap)[1] / 20) * 20
+cy <- round(st_coordinates(soap)[2] / 20) * 20
+win_cf <- rast(xmin = cx - 12000, xmax = cx + 12000, ymin = cy - 12000, ymax = cy + 12000,
+               resolution = 20, crs = "EPSG:32611")
+roi_cf <- st_transform(st_as_sfc(st_bbox(as.vector(ext(win_cf))[c(1, 3, 2, 4)] |>
+                                   setNames(c("xmin", "ymin", "xmax", "ymax")),
+                                 crs = 32611)), 4326)
+```
+
+```{r creek-sits}
+dnbr_file <- "../data/creek_dnbr.tif"
+rgb_file  <- "../data/creek_rgb.tif"
+
+if (!file.exists(dnbr_file) || !file.exists(rgb_file)) {
+  library(sits)
+  composite <- function(start, end, tag) {
+    out <- file.path("../data/cache/creek", tag)
+    dir.create(out, recursive = TRUE, showWarnings = FALSE)
+    # Sentinel-2 Level-2A surface reflectance, Microsoft Planetary Computer
+    # https://planetarycomputer.microsoft.com/dataset/sentinel-2-l2a
+    cube <- sits_cube(source = "MPC", collection = "SENTINEL-2-L2A", roi = roi_cf,
+                      bands = c("B02", "B03", "B04", "B08", "B12", "CLOUD"),
+                      start_date = start, end_date = end, progress = FALSE)
+    reg <- sits_regularize(cube, period = "P2M", res = 20, roi = roi_cf,
+                           output_dir = out, multicores = 6, progress = FALSE)
+    fi <- do.call(rbind, reg$file_info)
+    # Each tile is placed on the window grid once, then the tiles fill each other's gaps.
+    b <- lapply(c("B02", "B03", "B04", "B08", "B12"), function(band) {
+      tiles <- lapply(fi$path[fi$band == band],
+                      function(f) resample(rast(f), win_cf, method = "near"))
+      Reduce(cover, tiles)
+    })
+    setNames(rast(b) / 1e4, c("B02", "B03", "B04", "B08", "B12"))
+  }
+  pre  <- composite("2020-07-01", "2020-08-31", "pre")
+  post <- composite("2021-07-01", "2021-08-31", "post")
+  nbr  <- function(r) (r[["B08"]] - r[["B12"]]) / (r[["B08"]] + r[["B12"]])
+  dnbr <- nbr(pre) - nbr(post)
+  writeRaster(round(dnbr * 1000), dnbr_file, datatype = "INT2S", overwrite = TRUE,
+              gdal = c("COMPRESS=DEFLATE", "PREDICTOR=2"))
+  rgb <- c(pre[[c("B04", "B03", "B02")]], post[[c("B04", "B03", "B02")]])
+  writeRaster(aggregate(round(rgb * 1e4), 2), rgb_file, datatype = "INT2U",
+              overwrite = TRUE, gdal = c("COMPRESS=DEFLATE", "PREDICTOR=2"))
+}
+
+dnbr <- rast(dnbr_file) / 1000
+rgb  <- rast(rgb_file)
+```
+
+```{r creek-mtbs}
+mtbs_file  <- "../data/creek_mtbs_2020.tif"
+mtbs_names <- "../data/creek_mtbs_classes.csv"
+
+if (!file.exists(mtbs_file) || !file.exists(mtbs_names)) {
+  library(rgee)
+  options(timeout = 1800)  # Earth Engine can take minutes to compute a download
+  ee_Initialize(quiet = TRUE)
+  # Monitoring Trends in Burn Severity, annual mosaics, USFS GTAC
+  # https://developers.google.com/earth-engine/datasets/catalog/USFS_GTAC_MTBS_annual_burn_severity_mosaics_v1
+  img <- ee$ImageCollection("USFS/GTAC/MTBS/annual_burn_severity_mosaics/v1")$
+    filter(ee$Filter$eq("system:index", "mtbs_CONUS_2020"))$first()
+  write.csv(data.frame(value = unlist(img$get("Severity_class_values")$getInfo()),
+                       name  = unlist(img$get("Severity_class_names")$getInfo()),
+                       col   = paste0("#", unlist(img$get("Severity_class_palette")$getInfo()))),
+            mtbs_names, row.names = FALSE)
+  e <- as.vector(ext(win_cf))
+  region <- ee$Geometry$Rectangle(c(e[1], e[3], e[2], e[4]), "EPSG:32611", FALSE)
+  url <- img$select("Severity")$getDownloadURL(list(
+    region = region, crs = "EPSG:32611",
+    crs_transform = c(30, 0, e[1], 0, -30, e[4]), format = "GEO_TIFF"))
+  download.file(url, mtbs_file, mode = "wb", quiet = TRUE)
+}
+
+mtbs <- rast(mtbs_file)
+sev  <- read.csv(mtbs_names)
+sev_map <- mtbs
+levels(sev_map) <- data.frame(value = sev$value, severity = sev$name)
+coltab(sev_map) <- data.frame(value = sev$value, col = sev$col)
+```
+
+```{r creek-maps, fig.width = 9, fig.height = 9}
+#| fig-cap: "Creek Fire, 24 km window centred on Soaproot Saddle. Top, true colour in July and August 2020 and 2021; bottom, dNBR from sits and MTBS severity from Earth Engine. dNBR, difference in normalised burn ratio; MTBS, Monitoring Trends in Burn Severity."
+site <- vect(soap)
+par(mfrow = c(2, 2))
+plotRGB(rgb[[1:3]], stretch = "lin", main = "Before, 2020"); points(site, pch = 3, cex = 2)
+plotRGB(rgb[[4:6]], stretch = "lin", main = "After, 2021"); points(site, pch = 3, cex = 2)
+plot(dnbr, range = c(-0.3, 1.2), main = "dNBR, sits", axes = FALSE); points(site, pch = 3)
+plot(sev_map, main = "MTBS severity", axes = FALSE, plg = list(cex = 0.7))
+points(site, pch = 3)
+```
+
+```{r creek-compare}
+d30 <- resample(dnbr, mtbs, method = "average")
+pair <- data.frame(severity = values(mtbs)[, 1], dnbr = values(d30)[, 1])
+pair <- pair[complete.cases(pair) & pair$severity %in% 1:4, ]
+pair$severity <- factor(sev$name[match(pair$severity, sev$value)],
+                        levels = sev$name[sev$value %in% 1:4])
+q <- do.call(rbind, lapply(split(pair$dnbr, pair$severity), quantile,
+                           probs = c(0.05, 0.25, 0.5, 0.75, 0.95)))
+knitr::kable(round(q, 3), caption = "Creek Fire dNBR quantiles by MTBS severity class. dNBR, difference in normalised burn ratio; MTBS, Monitoring Trends in Burn Severity.")
+
+low <- pair$dnbr[pair$severity == "Low"]
+unb <- pair$dnbr[pair$severity == "Unburned to Low"]
+low_in_unb <- round(100 * mean(low <= quantile(unb, 0.95)), 1)
+```
+
+The dNBR rose steadily from one MTBS class to the next, so the two products agree on the order of severity. They overlap at the low end. Of the cells MTBS called low severity, `r low_in_unb`% had a dNBR no higher than the 95th percentile of the unburned to low class. That is the same weakness the Darkwoods fire results show in the reflectance section, where low severity was the class most often missed.
+
+MTBS is itself a classification of dNBR from Landsat, drawn by analysts, so this comparison checks one map against another. It shows agreement, not accuracy. Field plots at Soaproot Saddle, which the field measurement chapter uses, are the independent reference this case still needs.

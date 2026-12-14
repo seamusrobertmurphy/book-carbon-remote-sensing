@@ -581,6 +581,72 @@ fail boundary converts a small change in precision into a large change in
 outcome, and every design in this chapter was placed deliberately near that
 boundary for exactly that reason.
 
+### Sampling Bias
+
+::: callout-note
+### Placeholder
+
+This section and the next are worked examples on the Creek Fire data. Field plot data will replace them when the field measurement material is developed.
+:::
+
+A plot sample is biased when its plots fall in some classes more often than the map says those classes occur. The test compares the plot count in each class against the count the map predicts, with a chi-square goodness-of-fit test. The chunk below drew 60 plots over the Creek Fire burn severity map in two ways. The first draw was random across the window. The second was random within 3 km of the Soaproot Saddle tower, where a crew with limited access would work.
+
+```{r creek-plots}
+# Creek Fire dNBR from Sentinel-2 Level-2A, Microsoft Planetary Computer,
+# https://planetarycomputer.microsoft.com/dataset/sentinel-2-l2a
+# written by the creek-sits chunk of the classification chapter
+dnbr <- terra::rast("../../03-classification/data/creek_dnbr.tif") / 1000
+# MTBS annual burn severity mosaic 2020, USFS GTAC, through Google Earth Engine,
+# https://developers.google.com/earth-engine/datasets/catalog/USFS_GTAC_MTBS_annual_burn_severity_mosaics_v1
+# written by the creek-mtbs chunk of the classification chapter
+sev <- terra::rast("../../03-classification/data/creek_mtbs_2020.tif")
+cls <- c("Unburned to Low", "Low", "Moderate", "High")
+cells <- data.frame(cell = seq_len(terra::ncell(sev)),
+                    sev  = terra::values(sev)[, 1],
+                    dnbr = terra::values(terra::resample(dnbr, sev, method = "average"))[, 1])
+cells <- cells[cells$sev %in% 1:4 & !is.na(cells$dnbr), ]
+cells$sev <- factor(cls[cells$sev], levels = cls)
+```
+
+```{r sampling-bias}
+share <- prop.table(table(cells$sev))
+# NEON Soaproot Saddle tower, https://data.neonscience.org/api/v0/sites/SOAP
+soap <- terra::project(terra::vect(cbind(-119.26219, 37.03337), crs = "EPSG:4326"),
+                       terra::crs(sev))
+xy <- terra::xyFromCell(sev, cells$cell)
+near <- sqrt((xy[, 1] - terra::geom(soap)[, "x"])^2 +
+             (xy[, 2] - terra::geom(soap)[, "y"])^2) < 3000
+set.seed(42)
+draws <- list(Random = cells[sample(nrow(cells), 60), ],
+              Access = cells[near, ][sample(sum(near), 60), ])
+counts <- sapply(draws, function(s) table(s$sev))
+chi <- lapply(draws, function(s) chisq.test(table(s$sev), p = share,
+                                            simulate.p.value = TRUE, B = 2000))
+knitr::kable(counts, caption = "Plots per burn severity class, by draw.")
+```
+
+The random draw matched the map, χ² = `r round(chi$Random$statistic, 3)`, *p* = `r round(chi$Random$p.value, 3)`. The access draw did not, χ² = `r round(chi$Access$statistic, 3)`, *p* = `r round(chi$Access$p.value, 3)`, because it put `r counts["Moderate", "Access"]` plots in moderate severity against `r counts["Moderate", "Random"]` in the random draw. Both *p* values were simulated from 2,000 replicates, because the expected count in the unburned to low class was below five. The same test applies to the reference points of the classification chapter, before any map is trained on them.
+
+### Sample Power
+
+The number of plots a class needs depends on how much the measured variable varies within it. The sample size for each class was
+
+$$n = \left(\frac{(z_{\alpha} + z_{\beta})\,\sigma}{D}\right)^2$$
+
+where σ is the standard deviation of the variable within the class and *D* is the smallest difference worth detecting. Here *z*~α~ = `r round(qnorm(0.95), 3)` set 90% confidence and *z*~β~ = `r round(qnorm(0.80), 3)` set 80% power. The variable was dNBR, standing in for a field measurement, and *D* was 10% of each class mean, the precision target of the sample size section above.
+
+```{r sample-power}
+z_a <- qnorm(0.95)   # 90% confidence
+z_b <- qnorm(0.80)   # 80% power
+pw <- do.call(rbind, lapply(split(cells$dnbr, cells$sev), function(x)
+  data.frame(mean = mean(x), sd = sd(x))))
+pw$D <- 0.1 * pw$mean
+pw$n <- ceiling(((z_a + z_b) * pw$sd / pw$D)^2)
+knitr::kable(pw, digits = 3, caption = "Plots needed per burn severity class. dNBR, difference in normalised burn ratio; sd, standard deviation; D, detectable difference; n, plots needed.")
+```
+
+The unburned to low class needed `r pw["Unburned to Low", "n"]` plots and the high severity class `r pw["High", "n"]`. The low end needed the most plots because its mean dNBR was smallest against its spread. The classification chapter found the same low end hardest to separate, so an equal number of plots per class would leave the hardest classes the least covered.
+
 ### Conclusions
 
 The census at Front Royal was complete, so every design in this chapter could be

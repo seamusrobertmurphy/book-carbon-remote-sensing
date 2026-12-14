@@ -2,31 +2,33 @@
 
 ### The Extent Term
 
-The emission factors chapter dealt with the greenhouse gas consequence per hectare. This chapter deals with the hectares. Activity data is the extent and location of whatever the factor is being applied to: land deforested, land converted, land brought under a new management regime. It is the term spatial analysis is actually for.
+An emission factor gives the greenhouse gas consequence per hectare, and the emissions chapter sets those factors out. Activity data gives the hectares. It is the extent and location of whatever the factor is applied to, such as land deforested, land converted or land brought under new management. It is the term that spatial analysis produces.
 
-It is also the term most likely to be produced by a classification, and therefore the term that inherits a classifier's errors. The disturbance chapter built a two-class change map and validated it. Real activity data is rarely two classes, the classes of interest are usually rare, and both of those facts change the problem in ways that a binary example conceals.
+It is also the term most likely to be produced by a classification, and therefore the term that inherits a classifier's errors. Real activity data rarely has only two classes, and the classes of interest are usually rare. Both facts change the classification problem.
 
 ### Three Approaches
 
 The IPCC distinguishes three ways of collecting activity data, and the distinction is about spatial explicitness rather than accuracy of measurement [@ipcc2006gl].
 
-Approach 1 uses aggregate area statistics: how much cropland, how much forest, at two points in time. It gives net change and cannot say what became what.
+Approach 1 uses aggregate area statistics, such as how much cropland and how much forest there was at two points in time. It gives net change and cannot say what became what.
 
-Approach 2 adds transition information: how much forest became cropland, tracked as a matrix, but without locating the transitions.
+Approach 2 adds transition information, such as how much forest became cropland. It tracks transitions as a matrix but does not locate them.
 
-Approach 3 is spatially explicit: every parcel or pixel carries its own land-use trajectory, so transitions are located as well as counted.
+Approach 3 is spatially explicit. Every parcel or pixel carries its own land-use trajectory, so transitions are located as well as counted.
 
-Only Approach 3 supports the parcel-level transition clocks that the emission factors chapter showed are necessary to avoid double counting across overlapping interventions, and only Approach 3 lets you stratify emission factors by anything you can map. It is also the only one that produces a classification, and therefore the only one with classification error to worry about. That is not a drawback. Approaches 1 and 2 have the same errors; they simply have no mechanism for measuring them.
+Only Approach 3 supports parcel-level transition clocks, which the emissions chapter shows are needed to avoid double counting across overlapping interventions. Only Approach 3 lets emission factors be stratified by anything that can be mapped. It is also the only approach that produces a classification, and so the only one with a classification error to measure. Approaches 1 and 2 carry the same errors but have no way to measure them.
 
 ### Scene Classification
 
-We build a four-class scene over the plot footprint: forest, a cleared block, a patch of regrowth, and water along the southern edge. Four spectral bands are simulated with deliberate overlap between forest and regrowth, because that is where real classifiers fail and a scene with separable classes teaches nothing.
+The simulated scene below covers the plot footprint with four classes. These are forest, a cleared block, a patch of regrowth, and water along the southern edge. Four spectral bands are simulated with deliberate overlap between forest and regrowth, because that is where real classifiers fail.
 
 ```{r}
 library(terra)
 library(sf)
 library(ranger)
 
+# Smithsonian Conservation Biology Institute ForestGEO plot, 2008 census stems.
+# No retrieval link is recorded in this repository for this file.
 stems <- st_as_sf(read.csv("../data/scbi_stems.csv"),
                   coords = c("lon", "lat"), crs = 4326) |>
   st_transform(32617)
@@ -58,7 +60,7 @@ truth <- rast(r); values(truth) <- as.integer(factor(cls))
 round(100 * table(cls) / ncell(r), 1)
 ```
 
-Regrowth covers under five per cent of the scene. That is the situation activity data is almost always in: the class you are being paid to detect is the rare one, and the class that dominates the accuracy statistics is the one nobody is asking about.
+Regrowth covers `r round(100 * mean(cls == "regrowth"), 1)`% of the scene. Activity data is almost always in this position. The class a project is paid to detect is the rare one, and the class that dominates the accuracy statistics is the one nobody is asking about.
 
 ### Rare Class Sampling
 
@@ -87,13 +89,13 @@ prop300 <- fit_and_assess(sample(ncell(r), 300), "proportional, n = 300")
 prop300
 ```
 
-Ninety-seven per cent overall accuracy, which in a project report would look like a finished job. The class-level figures say otherwise: the map catches under half of the real regrowth. Overall accuracy is dominated by forest, which is 81 per cent of the scene and easy, so it tells you almost nothing about the class you care about.
+The overall accuracy is `r prop300$overall`%, which in a project report would look like a finished job. The class-level figures disagree. The map catches only `r round(100 * prop300$regrowth_PA)`% of the real regrowth. Overall accuracy is dominated by forest, which is `r round(100 * mean(cls == "forest"))`% of the scene and easy to classify, so it says almost nothing about the class that matters.
 
-This is why the standards require class-level accuracies rather than an overall figure, and why they require *both* user's and producer's accuracy to clear the threshold. A single number can always be gamed by a class that is common and easy.
+This is why the standards require class-level accuracies, not an overall figure. They also require both user's and producer's accuracy to clear the threshold. A common, easy class can always inflate a single number.
 
 ### Limits of Reweighting
 
-The standard response is to stratify: sample equally from each class so the rare one is properly represented. Compare four designs, holding the classifier fixed.
+The standard response is to stratify, sampling equally from each class so the rare one is properly represented. The chunk below compares four designs with the classifier held fixed.
 
 ```{r}
 strat <- function(n) unlist(lapply(split(seq_len(ncell(r)), cls),
@@ -107,15 +109,15 @@ results <- rbind(
 knitr::kable(results, row.names = FALSE)
 ```
 
-Stratifying does exactly what it promises and not what was wanted. Producer's accuracy for regrowth climbs above 0.9, because the classifier now finds the class. User's accuracy collapses, because it now finds it everywhere, including where it is not. Omission has been traded for commission at close to a one-for-one rate, and overall accuracy has fallen.
+Stratifying does what it promises but not what was wanted. With 300 points per class, producer's accuracy for regrowth climbs to `r results$regrowth_PA[3]`, because the classifier now finds the class. User's accuracy falls to `r results$regrowth_UA[3]`, because the classifier now finds regrowth where it is not. Omission has been traded for commission, and overall accuracy has fallen to `r results$overall[3]`%.
 
-Only the last row passes. What fixed it was not a cleverer allocation of the sample but four times as much of it. That is an unwelcome result, because reweighting is free and fieldwork is not, and it is worth stating plainly: when a rare class is spectrally confusable, sampling design redistributes the error rather than reducing it. Reducing it takes more information, either more training data or better features.
+`r c("None", "One", "Two", "Three", "All four")[sum(results$VM0048 == "pass") + 1]` of the four designs passes. Quadrupling the proportional sample raised producer's accuracy for regrowth from `r results$regrowth_PA[1]` to `r results$regrowth_PA[4]`, still short of 0.7. More data helped where reallocation only moved the error. When a rare class is spectrally confusable, sampling design moves the error between classes instead of reducing it. Reducing it takes more information, either more training data or better features.
 
-The dual threshold in the standards exists precisely to prevent the trade. A project may not buy producer's accuracy with user's accuracy, because a map that over-calls deforestation is as unusable as one that misses it, just in the opposite fiscal direction.
+The dual threshold in the standards exists to prevent this trade. A project may not raise producer's accuracy at the cost of user's accuracy. A map that over-calls deforestation is as unusable as one that misses it.
 
 ### Probability Surfaces
 
-A classifier that returns only a label discards most of what it knows. Asking for probabilities gives a surface per class, and the shape of those surfaces is where the useful diagnostics live.
+A classifier that returns only a label discards most of what it knows. Asking for probabilities gives a surface per class, and the shape of those surfaces carries the useful diagnostics.
 
 ```{r}
 set.seed(7)
@@ -130,7 +132,7 @@ names(prob) <- levels(tr$cover)
 plot(prob, range = c(0, 1))
 ```
 
-Two summaries turn the four surfaces into one uncertainty layer. The margin is the difference between the highest and second-highest class probability: it is small where two classes compete. Entropy, normalised to a maximum of one, is small where the classifier is confident in any single class and large where probability is spread.
+Two summaries turn the four surfaces into one uncertainty layer. The margin is the difference between the highest and second-highest class probability, and it is small where two classes compete. Entropy, normalised to a maximum of one, is small where the classifier is confident in any single class and large where probability is spread.
 
 ```{r}
 pm     <- as.matrix(prob)
@@ -143,21 +145,22 @@ names(unc) <- c("margin", "entropy")
 plot(unc, main = c("Margin (high = confident)", "Entropy (high = uncertain)"))
 ```
 
-Uncertainty is not spread evenly. It concentrates along class boundaries, where a pixel genuinely contains two covers, and across the regrowth patch, where the spectral overlap with forest was built in. That spatial structure is the point: it tells you *where* the map is weak, which a single accuracy figure never can.
+Uncertainty is not spread evenly. It concentrates along class boundaries, where a pixel genuinely contains two covers, and across the regrowth patch, where the spectral overlap with forest was built in. That spatial structure shows where the map is weak, which a single accuracy figure cannot.
 
 ```{r}
 hard    <- max.col(pm)
 correct <- hard == values(truth)
-round(c(margin_when_correct = mean(margin[correct]),
-        margin_when_wrong   = mean(margin[!correct])), 3)
-round(100 * sum(!correct & margin <= quantile(margin, 0.1)) / sum(!correct), 1)
+mc  <- mean(margin[correct])
+mw  <- mean(margin[!correct])
+low <- 100 * sum(!correct & margin <= quantile(margin, 0.1)) / sum(!correct)
+round(c(margin_when_correct = mc, margin_when_wrong = mw, errors_in_lowest_tenth = low), 3)
 ```
 
-Correct pixels carry a mean margin close to twice that of incorrect ones, and more than three quarters of all errors fall in the lowest-margin tenth of the scene. The margin is therefore a usable predictor of error without any reference data at all, which is what makes the next step possible.
+Correct pixels carry a mean margin of `r round(mc, 3)`, against `r round(mw, 3)` for incorrect ones. Of all errors, `r round(low, 1)`% fall in the lowest-margin tenth of the scene. The margin is therefore a usable predictor of error without any reference data at all, which is what makes the next step possible.
 
 ### Sample Allocation
 
-If errors concentrate where the margin is low, then the most informative place to collect another training point is where the classifier is least sure. This is active learning, and in an operational setting it is the difference between a validation campaign that improves the map and one that merely measures it.
+If errors concentrate where the margin is low, then the most informative place to collect another training point is where the classifier is least sure. This is active learning. In an operational setting, it separates a field campaign that improves the map from one that only measures it.
 
 ```{r}
 candidates <- order(margin)[1:300]
@@ -168,7 +171,7 @@ points(cand_xy, pch = 19, cex = 0.25, col = "white")
 round(100 * table(cls[candidates]) / length(candidates), 1)
 ```
 
-The three hundred least-certain pixels are heavily enriched in regrowth relative to its share of the scene. A crew sent to those locations returns labels for the class the map is failing on, which is exactly what a proportional random sample would not have delivered. Note that these points are useful for *training* and are not a valid basis for *accuracy assessment*: a sample chosen because it is difficult is not representative, and using it to estimate accuracy would understate the map's quality. Accuracy needs a probability sample, which is the subject of the uncertainty chapter.
+Regrowth makes up `r round(100 * mean(cls[candidates] == "regrowth"), 1)`% of the 300 least-certain pixels, against `r round(100 * mean(cls == "regrowth"), 1)`% of the scene. A crew sent to those locations returns labels for the class the map is failing on, which a proportional random sample would not deliver. These points are useful for training but are not a valid basis for accuracy assessment. A sample chosen because it is difficult is not representative, and using it to estimate accuracy would understate the map's quality. Accuracy needs a probability sample, which is the subject of the uncertainty chapter.
 
 ::: {.verification}
 ##### VM0048 Map Requirements {.unnumbered .unlisted}
@@ -177,24 +180,25 @@ Verra's activity data module sets class-level thresholds rather than an overall
 accuracy figure, and the reasoning is the one demonstrated above.
 
 For a jurisdictional forest cover benchmark map, user's and producer's accuracy
-must each be 70 per cent or greater for areas mapped as deforestation over
-the historical reference period, and each greater than 90 per cent for areas
-mapped as forest at the end of that period. Where it is demonstrated that half or
-more of the jurisdiction's forest carries under 50 per cent canopy cover, those
-thresholds relax to 60 and 80 per cent respectively.
+must each be 70% or greater for areas mapped as deforestation over the
+historical reference period. Each must be greater than 90% for areas mapped as
+forest at the end of that period. Where half or more of the jurisdiction's
+forest is shown to carry under 50% canopy cover, those thresholds relax to 60%
+and 80% respectively.
 
-A minimum of 100 sample observations should be made of the target and non-target
-classes, so at least 200 per estimate, following the same interpretation protocol
-used to develop the activity data in the first place.
+A minimum of 100 sample observations should be made of the target and of the
+non-target classes, so at least 200 per estimate. They follow the same
+interpretation protocol used to develop the activity data in the first place.
 
-Resolution is prescribed too, and asymmetrically: the wall-to-wall benchmark map
-must be at 30 m or finer and must not exceed 30 m, while imagery interpreted
-inside sample plots must be 10 m or finer. The split follows from the map not
-being the estimator. Under VM0048 the area comes from the probability sample and
-the map only stratifies it, which is the same argument the uncertainty chapter
-makes when it adjusts a mapped area against a reference sample.
+Resolution is prescribed too, and differently for map and sample. The
+wall-to-wall benchmark map must be at 30 m or finer, while imagery interpreted
+inside sample plots must be 10 m or finer. The split follows because the map is
+not the estimator. Under VM0048, the area comes from the probability sample and
+the map only stratifies it. The uncertainty chapter makes the same argument when
+it adjusts a mapped area against a reference sample.
 
-Sources: VMD0055 v1.1, accuracy assessment of the jurisdictional FCBM.
+The source is VMD0055 v1.1, on accuracy assessment of the jurisdictional forest
+cover benchmark map.
 :::
 
 ::: {.verification}
@@ -203,9 +207,9 @@ Sources: VMD0055 v1.1, accuracy assessment of the jurisdictional FCBM.
 Production activity data work is rarely done with a raster and a random forest in
 memory. The `sits` package organises satellite time series into regularised data
 cubes and runs classification over them, with the training-sample tooling that
-large multi-class problems need [@simoes2021sits]. The code below is the shape of
-that workflow. It is not executed here, because the book renders offline and the
-dependency stack is heavy, but it maps one-to-one onto the steps above.
+large multi-class problems need [@simoes2021sits]. The code below outlines that
+workflow and is not run here. The Creek Fire case study runs its first steps,
+the cube and the regularisation, on real data.
 
 ```{r}
 #| eval: false
@@ -241,21 +245,26 @@ unc   <- sits_uncertainty(sm, type = "margin", output_dir = tempdir())
 new   <- sits_uncertainty_sampling(unc, n = 300, min_uncert = 0.4, sampling_window = 10)
 ```
 
-Three things in that sequence do not appear in the in-memory version above and
-are worth knowing about. `sits_som_clean_samples()` finds training points whose
-spectra are inconsistent with their label, which catches interpretation errors
-before they poison the model. `sits_reduce_imbalance()` addresses the rare-class
-problem at the sample level with explicit over- and under-sampling targets.
-And `sits_smooth()` applies Bayesian smoothing to the probability cube before
-labelling, which suppresses isolated misclassified pixels while preserving real
-edges, a step with no equivalent in the hard-label workflow.
+Three steps in that sequence have no counterpart in the in-memory version above.
+`sits_som_clean_samples()` finds training points whose spectra are inconsistent
+with their label, which catches interpretation errors before they degrade the
+model. `sits_reduce_imbalance()` addresses the rare-class problem at the sample
+level with explicit over- and under-sampling targets. `sits_smooth()` applies
+Bayesian smoothing to the probability cube before labelling. It suppresses
+isolated misclassified pixels while preserving real edges.
+
+One setting needs care when this runs on 2022 or later imagery from the
+Planetary Computer. The `sits` configuration for that collection applies no
+offset, and the Planetary Computer serves 2022 scenes at processing baseline
+04.00 or later. The processing change of 25 January 2022, described in the
+reflectance section, is therefore not corrected.
 :::
 
 ### Exercises
 
-1. Change the regrowth spectral means to be more distinct from forest, for instance by raising the near-infrared value, and rerun the four training designs. At what point does the proportional design at n = 300 pass the VM0048 thresholds, and what does that tell you about the relative value of better features against more samples?
+1. Change the regrowth spectral means to be more distinct from forest, for instance by raising the near-infrared value, and rerun the four training designs. At what point does the proportional design at n = 300 pass the VM0048 thresholds? What does that say about the value of better features against more samples?
 2. Compute the confusion matrix for the n = 1200 proportional design and report all four classes' user's and producer's accuracies. Which class pair accounts for nearly all of the remaining error?
 3. Replace the margin with entropy as the active-learning criterion and compare the class composition of the 300 selected pixels. Do the two criteria disagree, and where?
 4. Using the area-adjusted estimator from the uncertainty chapter, compute the adjusted area of regrowth and its confidence interval under both the proportional and stratified designs. Which design gives the tighter interval, and is it the one with the higher overall accuracy?
 5. The active-learning sample is explicitly not valid for accuracy assessment. Design a sampling scheme that serves both purposes, or explain in one paragraph why one cannot.
-6. *(Applied.)* A jurisdiction reports a benchmark map with 94 per cent overall accuracy, deforestation user's accuracy of 0.81 and producer's accuracy of 0.62. State whether it meets VM0048, what the failure implies about the direction of bias in the reported area, and what you would ask the proponent to do next.
+6. *(Applied.)* A jurisdiction reports a benchmark map with 94% overall accuracy, deforestation user's accuracy of 0.81 and producer's accuracy of 0.62. State whether it meets VM0048, what the failure implies about the direction of bias in the reported area, and what you would ask the proponent to do next.
